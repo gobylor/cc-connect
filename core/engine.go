@@ -465,6 +465,7 @@ type Engine struct {
 	showContextIndicator bool
 	showWorkdirIndicator bool
 	replyFooterEnabled   bool
+	replyFooterFormat    atomic.Pointer[string] // custom layout; nil or empty = built-in
 
 	// When true, /list etc. only show sessions tracked by cc-connect,
 	// hiding sessions created by direct CLI usage in the same work_dir.
@@ -6929,7 +6930,9 @@ func (e *Engine) processInteractiveEvents(state *interactiveState, session *Sess
 						footerContext = fmt.Sprintf("[ctx: ~%d%%]", selfPct)
 					}
 				}
-				if status := e.buildClaudeStatusLineFooter(replyAgent, state.agentSession, workspaceDir); status != "" {
+				if format := e.customReplyFooterFormat(); format != "" {
+					statusFooter = e.renderReplyFooterFormat(format, p, replyAgent, state.agentSession, workspaceDir, newReplyFooterTurn(turnStart, event))
+				} else if status := e.buildClaudeStatusLineFooter(replyAgent, state.agentSession, workspaceDir); status != "" {
 					statusFooter = status
 				} else if footer := e.buildReplyFooter(replyAgent, state.agentSession, workspaceDir, footerContext); footer != "" {
 					statusFooter = footer
@@ -7067,9 +7070,11 @@ func (e *Engine) processInteractiveEvents(state *interactiveState, session *Sess
 				if splitter, ok := p.(MarkdownTableSplitter); ok {
 					parts = splitter.SplitMarkdownByTables(cardResponse)
 				}
-				richStatusFooter := e.composeRichStatusFooter(false, turnStart, e.agent, state.agentSession, state.workspaceDir)
+				richStatusFooter := statusFooter
 				if legacyStatusFooter != "" {
 					richStatusFooter = formatElapsed(time.Since(turnStart), false, e.i18n.currentLang()) + "\n" + legacyStatusFooter
+				} else if e.customReplyFooterFormat() == "" {
+					richStatusFooter = e.composeRichStatusFooter(false, turnStart, e.agent, state.agentSession, state.workspaceDir)
 				}
 				finalBody := resolveRichCardMarkdown(parts[0], true)
 				finalCard := richCardSupporter.BuildRichCard(CardStatusDone, "", toolSteps, finalBody, false, richStatusFooter)
@@ -8715,6 +8720,9 @@ func (e *Engine) composeRichStatusFooter(streaming bool, turnStart time.Time, ag
 	if streaming {
 		return ""
 	}
+	if format := e.customReplyFooterFormat(); format != "" {
+		return e.renderReplyFooterFormat(format, nil, agent, session, workspaceDir, replyFooterTurn{elapsed: time.Since(turnStart)})
+	}
 	var lines []string
 
 	// Line 1: elapsed timer (now always the "done" form since streaming branch returned above)
@@ -9033,6 +9041,10 @@ func replyFooterContextText(usage *ContextUsage, i18n *I18n) string {
 }
 
 func replyFooterWorkDir(session AgentSession, agent Agent, workspaceDir string) string {
+	return compactReplyFooterPath(replyFooterFullWorkDir(session, agent, workspaceDir))
+}
+
+func replyFooterFullWorkDir(session AgentSession, agent Agent, workspaceDir string) string {
 	dir := strings.TrimSpace(workspaceDir)
 	if dir == "" {
 		if session != nil {
@@ -9051,10 +9063,7 @@ func replyFooterWorkDir(session AgentSession, agent Agent, workspaceDir string) 
 			dir = strings.TrimSpace(wd.GetWorkDir())
 		}
 	}
-	if dir == "" {
-		return ""
-	}
-	return compactReplyFooterPath(dir)
+	return dir
 }
 
 func compactReplyFooterPath(path string) string {

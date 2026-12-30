@@ -805,6 +805,23 @@ name = "my-backend"
 #                                   # 隐藏 footer 第一行：model · [effort ·] out/in/cw/cr · ctx %（默认 true 显示）
 # show_workdir_indicator = false   # Hide the footer's second line: workspace directory (default: true)
 #                                   # 隐藏 footer 第二行：工作区目录（默认 true 显示）
+# Replace the footer layout above with your own (default: unset).
+# 用自己的排版替换上面的 footer（默认不设置）。
+# reply_footer_format = """
+# {model} · {effort} · ctx {ctx}
+# {elapsed} · in {in} · out {out} · cache {cache}
+# 5h {5h} ({5h_reset}) · week {week} ({week_reset})
+# {dir} · {branch}
+# """
+#   A part between " · " is left out when a value in it is unavailable.
+#   " · " 之间的一段里只要有取不到的值，这一段就不显示。
+#   {model} {effort}                 model name and reasoning effort / 模型和推理强度
+#   {ctx}                            context window used / 上下文占用
+#   {elapsed} {in} {out} {cache}     this turn: time, input and output tokens, share of input read from cache
+#                                    本轮：用时、输入和输出 token、输入中来自缓存的比例
+#   {5h} {week}                      account quota used / 账号额度已用比例
+#   {5h_reset} {week_reset}          when that quota resets / 额度重置时间
+#   {dir} {branch}                   last part of the work dir, its git branch / 工作目录最后一级和 git 分支
 # disabled_commands = ["restart", "upgrade", "cron"]  # Disable specific commands for this project
 #                                                     # 禁用该项目的指定命令
 #
