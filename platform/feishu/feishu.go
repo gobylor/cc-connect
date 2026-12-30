@@ -4585,6 +4585,18 @@ func (p *Platform) Send(ctx context.Context, rctx any, content string) error {
 	return p.sendNewMessageToChat(ctx, rc, msgType, msgBody)
 }
 
+const (
+	footerHighlightOpen  = "<font color='orange'>"
+	footerHighlightClose = "</font>"
+)
+
+var footerHighlightStripper = strings.NewReplacer(footerHighlightOpen, "", footerHighlightClose, "")
+
+// HighlightReplyFooter implements core.ReplyFooterHighlighter.
+func (p *Platform) HighlightReplyFooter(text string) string {
+	return footerHighlightOpen + text + footerHighlightClose
+}
+
 // SendWithStatusFooter implements core.StatusFooterSender: send a reply with
 // the body content followed by a small/dim status-footer block. Always uses
 // the interactive card path so the footer can render with text_size:
@@ -4606,7 +4618,8 @@ func (p *Platform) SendWithStatusFooter(ctx context.Context, rctx any, content, 
 	content = p.resolveMentionsInContent(ctx, rc.chatID, content)
 	if strings.TrimSpace(footer) == "" || hasResolvedMentionTag(content) {
 		if strings.TrimSpace(footer) != "" {
-			content += "\n\n" + footer
+			// Sent as plain text, where color tags would show literally.
+			content += "\n\n" + footerHighlightStripper.Replace(footer)
 		}
 		return p.Send(ctx, rctx, content)
 	}

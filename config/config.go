@@ -631,6 +631,9 @@ type ProjectConfig struct {
 	// ShowWorkdirIndicator: nil/true = render the reply footer's second line
 	// (workspace directory); false = hide that line. Subordinate to ReplyFooter.
 	ShowWorkdirIndicator *bool `toml:"show_workdir_indicator,omitempty"`
+	// ReplyFooterFormat replaces the built-in footer layout with a template;
+	// empty = built-in. Subordinate to ReplyFooter. See config.example.toml.
+	ReplyFooterFormat string `toml:"reply_footer_format,omitempty"`
 	// ReplyFooter: nil/true = render the reply footer; false = disable it
 	// entirely (the per-line indicator flags above become no-ops).
 	ReplyFooter      *bool        `toml:"reply_footer,omitempty"`
