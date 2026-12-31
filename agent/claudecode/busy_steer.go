@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/chenhg5/cc-connect/core"
@@ -24,7 +25,9 @@ const (
 	// busySteerSettleWait bounds how long the end of a turn waits for those
 	// records to say whether the turn read the message.
 	busySteerSettleWait = 3 * time.Second
-	busySteerPoll       = 50 * time.Millisecond
+	// busySteerInitWait bounds how long a message waits for the turn to begin.
+	busySteerInitWait = 10 * time.Second
+	busySteerPoll     = 50 * time.Millisecond
 )
 
 // steeredInput is a user message written to stdin while a turn was running.
@@ -65,15 +68,30 @@ func (cs *claudeSession) SendBusySteer(ctx context.Context, text, messageID stri
 		// CLI slash commands only run at the start of a turn.
 		return reject("slash commands cannot join a running turn")
 	}
+
+	// One message at a time from here to the write, so that they keep their
+	// order. Before init the turn cannot be told apart from the next one.
+	cs.steerSendMu.Lock()
+	unlockSend := sync.OnceFunc(cs.steerSendMu.Unlock)
+	defer unlockSend()
+	for deadline := time.Now().Add(busySteerInitWait); ; time.Sleep(busySteerPoll) {
+		cs.steerMu.Lock()
+		if !cs.turnActive.Load() {
+			cs.steerMu.Unlock()
+			return reject("no turn is running")
+		}
+		if !cs.turnInitAt.IsZero() {
+			break // keeps steerMu
+		}
+		cs.steerMu.Unlock()
+		if ctx.Err() != nil || !cs.alive.Load() || time.Now().After(deadline) {
+			return reject("the turn has not started")
+		}
+	}
 	path := cs.transcriptPath()
 	if path == "" {
-		return reject("no session transcript to confirm delivery")
-	}
-
-	cs.steerMu.Lock()
-	if !cs.turnActive.Load() {
 		cs.steerMu.Unlock()
-		return reject("no turn is running")
+		return reject("no session transcript to confirm delivery")
 	}
 	if cs.cancelWaiting() {
 		// It would be stopped together with the turn.
@@ -96,7 +114,9 @@ func (cs *claudeSession) SendBusySteer(ctx context.Context, text, messageID stri
 	since, offset := cs.steerSince, cs.steerOffset
 	cs.steerMu.Unlock()
 
-	if err := cs.Send(text, messageID, images, files); err != nil {
+	err := cs.Send(text, messageID, images, files)
+	unlockSend()
+	if err != nil {
 		cs.steerMu.Lock()
 		for i, s := range cs.steered {
 			if s == input {
@@ -134,8 +154,10 @@ func (cs *claudeSession) SendBusySteer(ctx context.Context, text, messageID stri
 // the turn is marked as finished. No steered message can slip in between:
 // SendBusySteer registers under the same lock and only while turnActive is set.
 func (cs *claudeSession) endTurn() (followUp bool) {
+	cs.steerMu.Lock()
 	initAt := cs.turnInitAt
 	cs.turnInitAt = time.Time{}
+	cs.steerMu.Unlock()
 	deadline := time.Now().Add(busySteerSettleWait)
 	for {
 		cs.steerMu.Lock()
@@ -278,7 +300,7 @@ func steeredStates(path string, offset int64, since, initAt time.Time, sent []*s
 			if text == "" || strings.HasPrefix(text, "<task-notification>") || rec.Timestamp.After(initAt) {
 				continue
 			}
-			// Messages that arrive while the CLI boots may be merged into one.
+			// Messages that wait together are merged into one.
 			if !set(steeredQueued, steeredRead, same) {
 				for set(steeredQueued, steeredRead, within) {
 				}

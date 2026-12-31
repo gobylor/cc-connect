@@ -50,7 +50,7 @@ func TestSteeredStates(t *testing.T) {
 		{"opens the next turn", op(3, "enqueue", "b") + op(10, "dequeue", "") + user(10.01, "b"), two[:1], []steeredState{queued}, true},
 		{"one read, one late", op(3, "enqueue", "b") + op(5, "remove", "b") + op(9, "enqueue", "c") + op(10, "dequeue", "") + user(10.01, "c"), two, []steeredState{read, queued}, true},
 		{"opened this turn", op(0.5, "enqueue", "b") + op(0.8, "dequeue", "") + user(0.9, "b"), two[:1], []steeredState{read}, false},
-		{"merged while booting", op(0.5, "enqueue", "hello") + op(0.5, "enqueue", "b") + op(0.5, "enqueue", "c") + op(0.6, "dequeue", "") + user(0.9, "hello\nb\nc"), two, []steeredState{read, read}, false},
+		{"merged into one", op(0.5, "enqueue", "hello") + op(0.5, "enqueue", "b") + op(0.5, "enqueue", "c") + op(0.6, "dequeue", "") + user(0.9, "hello\nb\nc"), two, []steeredState{read, read}, false},
 		{"a notification goes first", op(3, "enqueue", "b") + op(10, "dequeue", "") + user(10.01, note), two[:1], []steeredState{queued}, true},
 		{"the notification's turn is running", op(0.2, "enqueue", "b") + op(0.8, "dequeue", "") + user(0.9, note), two[:1], []steeredState{queued}, false},
 		{"image opens the next turn", op(3, "enqueue", "") + op(10, "dequeue", "") + parts(10.01, "b"+saved), image, []steeredState{queued}, true},
@@ -105,7 +105,9 @@ func newSteerHarness(t *testing.T) *steerHarness {
 
 // init is the CLI reporting that a turn has begun.
 func (h *steerHarness) init() {
+	h.cs.steerMu.Lock()
 	h.cs.turnInitAt = time.Now()
+	h.cs.steerMu.Unlock()
 	time.Sleep(2 * time.Millisecond) // records are stamped in milliseconds
 }
 
@@ -258,24 +260,43 @@ func TestSendBusySteer_NotificationAnsweredFirst(t *testing.T) {
 	h.wantEvents("a is fine\n\ntask done\n\nb too", "\n\n", "\n\n")
 }
 
-// A message merged into the first prompt must not make a turn that fails at
-// once look like one that goes on: no other result would come.
-func TestSendBusySteer_MergedIntoATurnThatFailsAtOnce(t *testing.T) {
-	for name, init := range map[string]bool{"after init": true, "before init": false} {
-		t.Run(name, func(t *testing.T) {
-			h := newSteerHarness(t)
-			h.cs.turnInitAt = time.Time{}
-			h.steer("b")
-			h.opens("a\nb")
-			if init {
-				h.init()
-			}
-			h.result("not logged in")
-			h.wantEvents("not logged in")
-			if h.cs.turnActive.Load() {
-				t.Fatal("turn still active")
-			}
-		})
+func TestSendBusySteer_LateMessagesMergedIntoOneTurn(t *testing.T) {
+	h := newSteerHarness(t)
+	h.steer("also check b")
+	h.steer("and c")
+	h.opens("also check b\nand c")
+	h.result("a is fine")
+	h.wantGoingOn()
+	h.cs.handleAssistant(map[string]any{"message": map[string]any{"content": []any{map[string]any{"type": "thinking", "thinking": "hmm"}}}})
+	h.init()
+	h.result("b and c too")
+	h.wantEvents("a is fine\n\nb and c too", "\n\n") // and no thinking
+}
+
+func TestSendBusySteer_WaitsForTheTurnToBegin(t *testing.T) {
+	h := newSteerHarness(t)
+	h.cs.turnInitAt = time.Time{}
+	go func() {
+		time.Sleep(150 * time.Millisecond)
+		if len(h.in) != 0 {
+			t.Error("written before the turn began")
+		}
+		h.init()
+	}()
+	h.steer("b")
+}
+
+// Without an init there will be no other result to wait for.
+func TestSendBusySteer_FollowUpEndsBeforeItBegins(t *testing.T) {
+	h := newSteerHarness(t)
+	h.steer("also check b")
+	h.opens("also check b")
+	h.result("a is fine")
+	h.wantGoingOn()
+	h.result("")
+	h.wantEvents("a is fine", "\n\n")
+	if h.cs.turnActive.Load() {
+		t.Fatal("turn still active")
 	}
 }
 

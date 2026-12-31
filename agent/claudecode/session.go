@@ -126,7 +126,8 @@ type claudeSession struct {
 
 	// steerMu guards the messages sent while a turn was running whose fate
 	// (read by that turn, or opening the next one) is not settled yet. See
-	// SendBusySteer. turnInitAt and foldedResult are only touched by the read loop.
+	// SendBusySteer. foldedResult is only touched by the read loop.
+	steerSendMu  sync.Mutex // held while a steered message is written
 	steerMu      sync.Mutex
 	steered      []*steeredInput
 	steerSince   time.Time
@@ -788,14 +789,17 @@ func (cs *claudeSession) handleSystem(raw map[string]any) {
 	if model, ok := raw["model"].(string); ok && model != "" {
 		cs.updateActiveModel(model)
 	}
-	switch subtype, _ := raw["subtype"].(string); subtype {
-	case "model_refusal_fallback":
+	subtype, _ := raw["subtype"].(string)
+	if subtype == "model_refusal_fallback" {
 		cs.handleRefusalFallback(raw)
-	case "init":
-		cs.turnInitAt = time.Now()
 	}
 	if sid, ok := raw["session_id"].(string); ok && sid != "" {
 		cs.sessionID.Store(sid)
+		if subtype == "init" {
+			cs.steerMu.Lock()
+			cs.turnInitAt = time.Now()
+			cs.steerMu.Unlock()
+		}
 		evt := core.Event{Type: core.EventText, SessionID: sid}
 		select {
 		case cs.events <- evt:
@@ -1196,7 +1200,9 @@ func (cs *claudeSession) handleAssistant(raw map[string]any) {
 				return
 			}
 		case "thinking":
-			if thinking, ok := item["thinking"].(string); ok && thinking != "" {
+			// The engine posts the text so far before it shows thinking, and
+			// posts it again with the final answer when the turn used no tool.
+			if thinking, ok := item["thinking"].(string); ok && thinking != "" && cs.foldedResult == nil {
 				evt := core.Event{Type: core.EventThinking, Content: thinking}
 				select {
 				case cs.events <- evt:
@@ -1493,7 +1499,7 @@ func (cs *claudeSession) handleResult(raw map[string]any) {
 		if followUp {
 			slog.Info("claudeSession: a steered message continues the turn", "session_id", cs.CurrentSessionID())
 			cs.foldedResult = &evt
-			if strings.TrimSpace(evt.Content) != "" {
+			if strings.TrimSpace(content) != "" {
 				cs.emitText("\n\n") // the engine joins streamed text as it is
 			}
 			return
