@@ -431,6 +431,7 @@ func main() {
 		engine.SetShowWorkdirIndicator(showWorkdir)
 		engine.SetReplyFooterEnabled(showFooter)
 		engine.SetReplyFooterFormat(proj.ReplyFooterFormat)
+		engine.SetBusyMessageMode(proj.BusyMessageMode)
 		var statusFooterPlatforms []string
 		for _, p := range platforms {
 			if _, ok := p.(core.StatusFooterSender); ok {
@@ -1882,6 +1883,7 @@ func reloadConfig(configPath, projName string, engine *core.Engine) (*core.Confi
 	engine.SetShowWorkdirIndicator(showWorkdir)
 	engine.SetReplyFooterEnabled(showFooter)
 	engine.SetReplyFooterFormat(proj.ReplyFooterFormat)
+	engine.SetBusyMessageMode(proj.BusyMessageMode)
 
 	// Reload auto-compress settings
 	if proj.AutoCompress.Enabled != nil && *proj.AutoCompress.Enabled {

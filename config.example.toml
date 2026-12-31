@@ -210,6 +210,15 @@ level = "info" # debug, info, warn, error
 # [[projects]]
 # reset_on_idle_mins = 30   # default when unset / 未设置时的默认值；设为 0 表示禁用
 
+# What to do with a message that arrives while the agent is working:
+# "queue" (default) answers it after the current turn; "steer" adds it to the
+# running turn, which reads it after the current tool call (Claude Code only).
+# Falls back to the queue whenever the message cannot join the turn.
+# 任务执行中收到消息时："queue"（默认）等本轮结束再处理；"steer" 加入正在执行的任务，
+# 当前这一步工具做完后就能看到（仅 Claude Code）。加不进去时退回排队。
+# [[projects]]
+# busy_message_mode = "steer"
+
 # Close an idle live agent process after a clean turn while preserving the
 # cc-connect session and saved agent session ID. The next message in the same
 # chat/thread starts a new agent process and resumes the same conversation.

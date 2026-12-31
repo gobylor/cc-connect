@@ -466,6 +466,7 @@ type Engine struct {
 	showWorkdirIndicator bool
 	replyFooterEnabled   bool
 	replyFooterFormat    atomic.Pointer[string] // custom layout; nil or empty = built-in
+	busyMessageSteer     atomic.Bool            // see SetBusyMessageMode
 
 	// When true, /list etc. only show sessions tracked by cc-connect,
 	// hiding sessions created by direct CLI usage in the same work_dir.
@@ -591,6 +592,7 @@ type interactiveState struct {
 	pending                  *pendingPermission
 	pendingUserInput         *pendingUserInput
 	pendingMessages          []queuedMessage // messages queued while session was busy
+	steerable                bool            // a foreground turn is reading agent events (not a compress run)
 	restartQueuedOnExit      bool            // recover queued turns when the agent process dies
 	approveAll               bool            // when true, auto-approve all permission requests for this session
 	fromVoice                bool            // true if current turn originated from voice transcription
@@ -3382,6 +3384,9 @@ func (e *Engine) handleMessage(p Platform, msg *Message) {
 			}
 		}
 		// ── end self-heal; queueing path below is unchanged ────────────────
+		if e.steerBusyMessage(p, msg, session, sessions, interactiveKey) {
+			return
+		}
 		// Session is busy — try to queue the message for the running turn
 		// so the agent processes it immediately after the current turn ends.
 		if e.queueMessageForBusySession(p, msg, interactiveKey) {
@@ -5876,7 +5881,13 @@ func (e *Engine) agentErrorReply(err error) (string, string) {
 func (e *Engine) processInteractiveEvents(state *interactiveState, session *Session, sessions *SessionManager, sessionKey string, msgID string, turnStart time.Time, stopTypingFn func(), sendDone <-chan error, replyCtx any, lockGen uint64) {
 	state.mu.Lock()
 	deliveryLabel := state.deliveryLabel
+	state.steerable = true
 	state.mu.Unlock()
+	defer func() {
+		state.mu.Lock()
+		state.steerable = false
+		state.mu.Unlock()
+	}()
 	if msgID != "" {
 		state.mu.Lock()
 		state.currentMessageID = msgID
@@ -11936,6 +11947,7 @@ func (e *Engine) runCompress(state *interactiveState, session *Session, sessions
 	e.stopUnsolicitedReader(state)
 
 	state.mu.Lock()
+	state.steerable = false // its result would be taken for the compress output
 	state.platform = p
 	state.replyCtx = replyCtx
 	state.mu.Unlock()

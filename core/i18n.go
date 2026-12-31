@@ -210,6 +210,8 @@ const (
 	MsgPreviousProcessing        MsgKey = "previous_processing"
 	MsgQueueFull                 MsgKey = "queue_full"
 	MsgMessageQueued             MsgKey = "message_queued"
+	MsgSteerQueued               MsgKey = "steer_queued"
+	MsgSteerDeliveryUnknown      MsgKey = "steer_delivery_unknown"
 	MsgAgentIdleTimeout          MsgKey = "agent_idle_timeout"
 	MsgQueuedMessageTimedOut     MsgKey = "queued_message_timed_out"
 	MsgNoToolsAllowed            MsgKey = "no_tools_allowed"
@@ -820,6 +822,20 @@ var messages = map[MsgKey]map[Language]string{
 		LangTraditionalChinese: "📬 訊息已收到，將在目前任務完成後處理。",
 		LangJapanese:           "📬 メッセージを受信しました。現在のタスク完了後に処理します。",
 		LangSpanish:            "📬 Mensaje recibido — se procesará después de que termine la tarea actual.",
+	},
+	MsgSteerQueued: {
+		LangEnglish:            "✅ Added to the running task.",
+		LangChinese:            "✅ 已插入当前任务。",
+		LangTraditionalChinese: "✅ 已插入目前任務。",
+		LangJapanese:           "✅ 実行中のタスクに追加しました。",
+		LangSpanish:            "✅ Añadido a la tarea en curso.",
+	},
+	MsgSteerDeliveryUnknown: {
+		LangEnglish:            "⚠️ Could not confirm that this message reached the running task. If the answer ignores it, please send it again.",
+		LangChinese:            "⚠️ 没能确认这条消息送进了当前任务。如果回答里没提到它，请再发一遍。",
+		LangTraditionalChinese: "⚠️ 沒能確認這則訊息送進了目前任務。如果回答裡沒提到它，請再傳一次。",
+		LangJapanese:           "⚠️ このメッセージが実行中のタスクに届いたか確認できませんでした。回答に反映されていなければ、もう一度送信してください。",
+		LangSpanish:            "⚠️ No se pudo confirmar que este mensaje llegara a la tarea en curso. Si la respuesta no lo tiene en cuenta, envíalo de nuevo.",
 	},
 	MsgAgentIdleTimeout: {
 		LangEnglish:            "⏳ This run timed out after %s without new activity. Conversation history was preserved; send another message to continue.",

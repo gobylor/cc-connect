@@ -562,6 +562,9 @@ type ProjectConfig struct {
 	// ReplyFooterFormat replaces the built-in footer layout with a template;
 	// empty = built-in. Subordinate to ReplyFooter. See config.example.toml.
 	ReplyFooterFormat string `toml:"reply_footer_format,omitempty"`
+	// BusyMessageMode: "steer" adds a message that arrives during a turn to
+	// that turn (Claude Code only); empty or "queue" = after the turn.
+	BusyMessageMode string `toml:"busy_message_mode,omitempty"`
 	// ReplyFooter: nil/true = render the reply footer; false = disable it
 	// entirely (the per-line indicator flags above become no-ops).
 	ReplyFooter      *bool        `toml:"reply_footer,omitempty"`
@@ -1151,6 +1154,11 @@ func (c *Config) validateInternal(permissive bool) error {
 			if _, ok := proj.Agent.Options["work_dir"]; ok {
 				return fmt.Errorf("project %q: multi-workspace mode conflicts with agent work_dir (use base_dir instead)", proj.Name)
 			}
+		}
+		switch strings.ToLower(strings.TrimSpace(proj.BusyMessageMode)) {
+		case "", "queue", "steer":
+		default:
+			return fmt.Errorf("config: %s.busy_message_mode must be \"queue\" or \"steer\" (got %q)", prefix, proj.BusyMessageMode)
 		}
 		if proj.ResetOnIdleMins != nil && *proj.ResetOnIdleMins < 0 {
 			return fmt.Errorf("config: %s.reset_on_idle_mins must be >= 0", prefix)
