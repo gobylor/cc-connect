@@ -33,7 +33,7 @@ func (e *Engine) steerBusyMessage(p Platform, msg *Message, session *Session, se
 	sender, ok := state.agentSession.(BusySteerSender)
 	// A muted job discards its output, and with it the answer to this message.
 	_, muted := state.platform.(*mutePlatform)
-	ok = ok && state.steerable && !state.stopped && !muted && len(state.pendingMessages) == 0
+	ok = ok && state.steerable && !state.stopped && !muted && state.pending == nil && len(state.pendingMessages) == 0
 	state.mu.Unlock()
 	if !ok || !sender.SupportsBusySteer() {
 		return false

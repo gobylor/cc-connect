@@ -121,6 +121,7 @@ func TestBusySteer_QueuesWhenItCannotJoin(t *testing.T) {
 	for name, tc := range map[string]struct {
 		mode    string
 		prepare func(e *Engine, s *steerSession)
+		msg     *Message
 		tried   int
 	}{
 		"default mode": {mode: ""},
@@ -137,6 +138,12 @@ func TestBusySteer_QueuesWhenItCannotJoin(t *testing.T) {
 			st.platform = &mutePlatform{Platform: st.platform}
 			st.mu.Unlock()
 		}},
+		"image while a question is open": {mode: "steer", msg: &Message{SessionKey: steerKey, UserID: "user1", MessageID: "m2", ReplyCtx: "c2", Images: []ImageAttachment{{Data: []byte("x")}}}, prepare: func(e *Engine, _ *steerSession) {
+			st := steerState(e)
+			st.mu.Lock()
+			st.pending = &pendingPermission{Questions: []UserQuestion{{Question: "which?"}}, Resolved: make(chan struct{})}
+			st.mu.Unlock()
+		}},
 		"behind a queued message": {mode: "steer", prepare: func(e *Engine, _ *steerSession) {
 			st := steerState(e)
 			st.mu.Lock()
@@ -149,11 +156,15 @@ func TestBusySteer_QueuesWhenItCannotJoin(t *testing.T) {
 			if tc.prepare != nil {
 				tc.prepare(e, s)
 			}
-			e.handleMessage(p, second())
+			msg := tc.msg
+			if msg == nil {
+				msg = second()
+			}
+			e.handleMessage(p, msg)
 			if got := len(s.steeredTexts()); got != tc.tried {
 				t.Fatalf("tried to steer %d times, want %d", got, tc.tried)
 			}
-			if q := queuedTexts(e); len(q) == 0 || q[len(q)-1] != "second" {
+			if q := queuedTexts(e); len(q) == 0 || q[len(q)-1] != msg.Content {
 				t.Fatalf("queue = %q, want the second message last", q)
 			}
 		})
